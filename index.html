@@ -99,8 +99,10 @@ const API_URL = 'https://script.google.com/macros/s/AKfycby00udjaeE7dkLxI7L6G88W
 function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ return ''; } }
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
-  return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:apiKey(),fn,args})})
-    .then(r=>r.json()).then(j=>{ if(j.error) throw j.error; return j.result; }); }
+  const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
+  const once = () => { const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+    return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
+  return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
 let flushing=false;
 async function flush(){ if(flushing) return; flushing=true; let q = store.get('hq_q',[]);
@@ -112,8 +114,8 @@ setInterval(flush, 20000);
 /* ============ LOAD ============ */
 async function load(){
   try{ S.data = await call('getData'); store.set('hq_cache', S.data); }
-  catch(e){ S.data = store.get('hq_cache', null); }
-  if(!S.data){ $('app').innerHTML = !hasGas && !apiKey() ? '<div class="load" style="text-align:center;padding:0 30px">Open your setup link once to connect this phone.</div>' : '<div class="load">Could not load. Check your connection.</div>'; return; }
+  catch(e){ S.err = String(e && e.message || e); S.data = store.get('hq_cache', null); }
+  if(!S.data){ $('app').innerHTML = !hasGas && !apiKey() ? '<div class="load" style="text-align:center;padding:0 30px">Open your setup link once to connect this phone.</div>' : '<div class="load" style="text-align:center;padding:0 30px">Could not load ('+esc(S.err||'')+').<br><br><button class="btn" style="width:auto;padding:12px 24px" onclick="location.reload()">Try again</button></div>'; return; }
   S.day = S.day || S.data.today.slice(0,3);
   S.sess = store.get('hq_sess_'+S.data.today, {});
   render(); flush();
