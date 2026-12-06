@@ -85,10 +85,11 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 /* editor */
 .erow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:6px}.erow button{background:var(--card2);border:0;color:var(--txt);border-radius:9px;width:32px;height:30px;margin-left:4px;font-size:14px}
 .erow label{font-size:10px;color:var(--mut);font-weight:600}.in.sm{padding:9px;font-size:15px;margin-top:3px}
+.startbtn{margin-top:4px;width:100%;background:none;border:1px solid var(--line);border-radius:12px;color:var(--acc);font-weight:700;font-size:13px;padding:9px;font-family:inherit}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v8</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v9</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -116,7 +117,7 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v8</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v9</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
@@ -214,10 +215,11 @@ function streak(){
   const start = new Date(2026,9,13), set = new Set(all.filter(d=>d&&d>=start).map(d=>d.toDateString()));
   const days = Math.floor((todayDate()-start)/864e5)+1; return `${set.size} of ${days}`;
 }
+function openEx(i){ commitPending(); S.open=i; S.rest=null; render(); setTimeout(()=>{ const el=$('ex'+i); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },30); }
 function weekStrip(){ const td=todayDate(); const logged=new Set(withYears([...S.data.lifts.map(r=>r[0]),...S.data.cardio.map(r=>r[0])]).filter(Boolean).map(d=>d.toDateString()));
   let h='<div class="week">';
   for(let k=0;k<7;k++){ const d=new Date(td); d.setDate(td.getDate()+k); const dn=WD[d.getDay()]; const pl=planFor(dn); const sp=(pl[0]?.split||'Rest').split(/[ +]/)[0];
-    h+=`<button class="wd ${dn===S.day?'a':''} ${k===0?'today':''}" onclick="S.day='${dn}';render()"><span>${k===0?'Today':dn}</span><b>${d.getDate()}</b><i>${esc(sp)}</i>${logged.has(d.toDateString())?'<em></em>':''}</button>`; }
+    h+=`<button class="wd ${dn===S.day?'a':''} ${k===0?'today':''}" onclick="S.day='${dn}';S.open=null;render()"><span>${k===0?'Today':dn}</span><b>${d.getDate()}</b><i>${esc(sp)}</i>${logged.has(d.toDateString())?'<em></em>':''}</button>`; }
   return h+'</div>'; }
 function vToday(){
   const plan = planFor(S.day), split = plan[0]?.split || 'Rest day';
@@ -226,8 +228,10 @@ function vToday(){
   let h = `<div class="top"><div><div class="eb">${esc(isToday?S.data.today:S.day)} · &#x1F525; ${streak()}</div><h1>${esc(split)}</h1></div><div style="display:flex;gap:6px;align-items:center"><button class="pill" style="border:0;color:var(--txt);background:var(--card2);font-family:inherit" onclick="openEdit()">Edit</button><div class="pill">${doneN} / ${plan.length}</div></div></div>
   <div class="bar"><i style="width:${plan.length?doneN/plan.length*100:0}%"></i></div>
   ${weekStrip()}`;
-  let activeSet=false;
-  plan.forEach((ex,i)=>{ const t=target(ex), ss=sessFor(ex,t); const act = !ss.done && !activeSet; if(act) activeSet=true; h += card(ex,t,ss,i,act); });
+  const firstOpen = plan.findIndex(e=>!sessFor(e,target(e)).done);
+  const openI = (S.open!=null && S.open<plan.length && !S.sess[key(plan[S.open])]?.done) ? S.open : firstOpen;
+  if(plan.length) h += `<div class="meta" style="margin:-4px 0 10px">Tap any exercise to do it next. Order is up to you.</div>`;
+  plan.forEach((ex,i)=>{ const t=target(ex), ss=sessFor(ex,t); h += card(ex,t,ss,i,i===openI); });
   (S.sess.__extra||[]).forEach(x=> h+=`<div class="ex dn"><div class="eh"><div><div class="nm">${esc(x.exercise)}</div><div class="meta">${esc(x.summary)}</div></div><div class="ok">✓</div></div></div>`);
   h += `<button class="add" onclick="openAdd()">＋ Add exercise</button>`;
   if(doneN) h += `<button class="btn ghost" style="margin-top:10px" onclick="openSummary()">Finish · session summary</button>`;
@@ -237,16 +241,16 @@ function vToday(){
 function card(ex,t,ss,i,act){
   const cls = ss.done?'dn':act?'act':'';
   if(ss.done) return `<div class="ex dn"><div class="eh"><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(ss.summary||'Done')}</div></div><div class="ok">✓</div></div></div>`;
-  if(ex.kind==='R') return `<div class="ex ${cls}"><div class="eh"><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(runHint(ex.name))}</div></div></div>
+  if(ex.kind==='R') return `<div class="ex ${cls}"><div class="eh" ${act?'':`onclick="openEx(${i})"`}><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(runHint(ex.name))}</div></div></div>
     ${act?`<div class="grid3" style="margin-top:12px"><input class="in" id="c_mi" inputmode="decimal" placeholder="Miles"><input class="in" id="c_t" inputmode="numeric" placeholder="m:ss"><input class="in" id="c_sp" placeholder="Speed"></div>
     <button class="btn" style="margin-top:8px" onclick="logRun(${i})">Log run</button>`:''}</div>`;
   const wTxt = ex.kind==='H' ? `${t.reps} s` : t.w==null ? 'Set baseline' : `${t.w||'BW'} × ${t.reps}`;
   const goal = ex.kind==='H' ? (t.best?Math.max(...liftHist(ex.name).map(r=>Math.max(0,...repsOf(r))))+' s':'—') : ex.kind==='P' ? '25 reps' : t.best ? `${t.best.w||'BW'} × ${t.best.r}` : '—';
   const L=lastOf(ex.name), ramp=L&&/Ramp: ([^.]+)/.exec(L[12]||''); const lastFull = !L ? 'First time: set your baseline' : ramp ? ramp[1].replace(/x/g,'×') : t.lastTxt;
-  let h = `<div class="ex ${cls}" id="ex${i}"><div class="eh"><div><div class="nm">${esc(ex.name)}</div><div class="meta">${ex.style==='Ramp'?'Ramp':ex.sets+' sets'} · ${ex.kind==='H'?'seconds':ex.min+'-'+ex.max+' reps'} · rest ${fmtRest(ex.rest)}</div></div></div>
+  let h = `<div class="ex ${cls}" id="ex${i}"><div class="eh" ${act?'':`onclick="openEx(${i})" style="cursor:pointer"`}><div><div class="nm">${esc(ex.name)}</div><div class="meta">${ex.style==='Ramp'?'Ramp':ex.sets+' sets'} · ${ex.kind==='H'?'seconds':ex.min+'-'+ex.max+' reps'} · rest ${fmtRest(ex.rest)}</div></div></div>
   <div class="lg"><div class="lgl"><div class="k">LAST TIME${L?' · '+esc(L[0]||''):''}</div><div class="v">${esc(lastFull)}</div></div><div class="lgg"><div class="k">TODAY'S GOAL</div><div class="v">${esc(wTxt)}</div></div></div>
   <div class="meta" style="margin:-2px 0 4px">Best ${esc(goal)}${L&&L[10]?' · last verdict <b style="color:'+(L[10]==='UP'?'var(--acc)':'var(--mut)')+'">'+esc(L[10])+'</b>':''}</div>`;
-  if(!act) return h+'</div>';
+  if(!act) return h+`<button class="startbtn" onclick="openEx(${i})">Do this now</button></div>`;
   if(ex.kind==='H'){
     ss.hang.forEach((s,j)=> h+=`<div class="setr"><span class="sn">Hang ${j+1}</span><div class="stp"><button onclick="hang(${i},${j},-5)">−</button><b>${s} s</b><button onclick="hang(${i},${j},5)">+</button></div><button class="tap ${ss.hdone&&ss.hdone[j]?'y':''}" onclick="tickHang(${i},${j})">✓</button></div>`);
   } else {
@@ -391,35 +395,48 @@ const md = d => `${d.getMonth()+1}/${d.getDate()}`;
 function weightSeries(){ const d=withYears(S.data.weights.map(r=>r[0])); return S.data.weights.map((r,k)=>({d:d[k], w:num(r[1])})).filter(p=>p.d&&p.w); }
 function weekAvg(pts, ref){ const day=(ref.getDay()+6)%7, mon=new Date(ref); mon.setDate(ref.getDate()-day); mon.setHours(0,0,0,0); const sun=new Date(mon); sun.setDate(mon.getDate()+7);
   const w=pts.filter(p=>p.d>=mon&&p.d<sun).map(p=>p.w); return w.length? w.reduce((a,b)=>a+b,0)/w.length : null; }
+function trendOf(pts){ let t=null; return pts.map(p=>(t = t==null ? p.w : t + 0.1*(p.w - t))); }
+function goalW(){ try{ return parseFloat(localStorage.getItem('hq_goal'))||null; }catch(e){ return null; } }
+function setGoal(){ const g=parseFloat(prompt('Goal weight (lb)?', goalW()||'')); if(g>80&&g<400){ try{ localStorage.setItem('hq_goal',g); }catch(e){} render(); } }
+function weightStats(pts){ const tr=trendOf(pts), now=tr[tr.length-1]; const td=todayDate();
+  const k14=pts.findIndex(p=>p.d>=new Date(td-14*864e5)); const base = k14>0 ? tr[k14] : tr[0]; const days = k14>0 ? (pts[pts.length-1].d-pts[k14].d)/864e5 : (pts[pts.length-1].d-pts[0].d)/864e5;
+  const rate = days>=3 ? (now-base)/days*7 : null; return { tr, now, rate }; }
 function vWeight(){ const pts=weightSeries(), last=pts[pts.length-1], td=todayDate();
+  const st=pts.length?weightStats(pts):{tr:[],now:null,rate:null}; const g=goalW();
+  const eta = (g&&st.rate&&st.rate<-0.05&&st.now>g) ? new Date(td.getTime()+((st.now-g)/-st.rate)*7*864e5) : null;
+  const nextMs = st.now? Math.floor((st.now-0.01)/5)*5 : null;
   const wa=weekAvg(pts,td), lw=new Date(td); lw.setDate(td.getDate()-7); const la=weekAvg(pts,lw);
   const loggedToday = last && last.d.toDateString()===td.toDateString();
   const range = S.wRange==='all'?pts:pts.filter(p=>p.d>new Date(td-(+S.wRange)*864e5));
   const low = pts.length?Math.min(...pts.map(p=>p.w)):null, diff=(wa!=null&&la!=null)?wa-la:null;
   const short = range.length<=8;
-  const cp = range.map(p=>({v:p.w, x: short? WD[p.d.getDay()] : md(p.d)}));
+  const cp = range.map(p=>({v:p.w, x: short? WD[p.d.getDay()] : md(p.d)})); const trR = st.tr.slice(pts.length-range.length);
+  const rateTxt = st.rate==null?'—':(st.rate>0?'+':'')+st.rate.toFixed(1)+' lb/wk'; const onPace = st.rate!=null && st.rate<=-1.2 && st.rate>=-1.6;
   const rch = range.length>1 ? range[range.length-1].w-range[0].w : null;
   return `<div class="top"><div><div class="eb">${esc(S.data.today)}</div><h1>${loggedToday?'Logged ✓':'Good morning'}</h1></div></div>
   <div class="grid2" style="grid-template-columns:1fr auto"><input class="in" id="w_in" inputmode="decimal" placeholder="${loggedToday?'Update today (lb)':'Today\'s weight (lb)'}"><button class="btn" style="width:auto;padding:0 22px" onclick="saveWeight()">Save</button></div>
   <div class="big"><span class="n">${last?last.w.toFixed(1):'—'}</span><span class="u">lb</span></div>
   <div style="text-align:center;font-size:13px;color:var(--mut)">Week avg <b style="color:#fff">${wa?wa.toFixed(1):'—'}</b>${diff!=null?` · <b style="color:${diff<=0?'var(--acc)':'#ffb4a8'}">${diff>0?'+':''}${diff.toFixed(1)}</b> vs last week`:''}</div>
+  <div class="kpis" style="margin-top:14px"><div class="kp"><div class="k">TREND</div><div class="v">${st.now?st.now.toFixed(1):'—'}</div></div><div class="kp"><div class="k">RATE</div><div class="v" style="color:${st.rate==null?'#fff':st.rate<0?'var(--acc)':'#ffb4a8'}">${rateTxt}</div></div><div class="kp" onclick="setGoal()" style="cursor:pointer"><div class="k">GOAL ✎</div><div class="v">${g?g:'Set'}</div></div></div>
+  <div class="card" style="padding:12px 15px;font-size:13px;line-height:1.5">${st.rate==null?'Log a few more days to see your real trend.':onPace?'✅ On pace: target is 1.2 to 1.6 lb a week.':st.rate<-1.6?'⚡ Losing faster than 1.6 lb/wk. Eat enough to fuel the lifts.':'⏳ Target is 1.2 to 1.6 lb/wk. You\'re at '+rateTxt+'.'}${nextMs?`<br><span style="color:var(--mut)">Next milestone: <b style="color:#fff">${nextMs} lb</b> (${(st.now-nextMs).toFixed(1)} to go)</span>`:''}${eta?`<br><span style="color:var(--mut)">At this rate you hit ${g} lb around <b style="color:#fff">${eta.toLocaleString('en-US',{month:'short',day:'numeric'})}</b></span>`:''}</div>
   <div class="chips scroll">${[['7','7D'],['14','14D'],['30','30D'],['60','60D'],['90','90D'],['all','All']].map(([k,l])=>`<button class="chip ${S.wRange===k?'a':''}" onclick="S.wRange='${k}';render()">${l}</button>`).join('')}</div>
-  <div class="card">${chart(cp,{fill:true,avg:range.length>7,labels:range.length<=14,unit:''})}
+  <div class="card">${chart(cp,{fill:true,trend:trR,labels:range.length<=14,unit:''})}
    <div class="row2" style="border:0;padding:6px 0 0;font-size:12px;color:var(--mut)"><span>${range.length} weigh-ins</span><span>${rch!=null?`Change <b style="color:${rch<=0?'var(--acc)':'#ffb4a8'}">${rch>0?'+':''}${rch.toFixed(1)} lb</b>`:''}</span></div></div>
   <div class="kpis"><div class="kp"><div class="k">START</div><div class="v">${pts[0]?pts[0].w.toFixed(1):'—'}</div></div><div class="kp"><div class="k">LOW</div><div class="v">${low?low.toFixed(1):'—'}</div></div><div class="kp"><div class="k">TOTAL</div><div class="v g">${last&&pts[0]?(last.w-pts[0].w>0?'+':'')+(last.w-pts[0].w).toFixed(1):'—'}</div></div></div>
   <div class="card" style="padding:2px 15px">${range.slice().reverse().map((p,k,a)=>{const prev=a[k+1]; const dd=prev?p.w-prev.w:null; return `<div class="row2"><span>${WD[p.d.getDay()]} <span style="color:var(--mut)">${md(p.d)}</span></span><span><b>${p.w.toFixed(1)}</b> ${dd!=null?`<span style="font-size:11.5px;color:${dd<=0?'var(--acc)':'#ffb4a8'}">${dd>0?'+':''}${dd.toFixed(1)}</span>`:''}</span></div>`}).join('')}</div>
   <div class="sync" id="sync"></div>`; }
 function saveWeight(){ const w=num($('w_in').value); if(!w||w<80||w>400) return flash('Check the number');
   queue('logWeight',[w,'Morning weigh-in. Logged from app']); const i=S.data.weights.findIndex(r=>r[0]===S.data.today);
-  if(i>=0) S.data.weights[i][1]=String(w); else S.data.weights.push([S.data.today,String(w)]); flash('Saved ✓'); render(); }
+  const prevLow=Math.min(...weightSeries().map(p=>p.w));
+  if(i>=0) S.data.weights[i][1]=String(w); else S.data.weights.push([S.data.today,String(w)]); flash(w<prevLow?'NEW LOW &#x1F525;':'Saved ✓'); render(); }
 
 
 /* chart: pts = [{v, x(label), t(value text)}] */
 function chart(pts,o={}){ if(pts.length<2) return `<div class="meta" style="padding:34px 0;text-align:center">${pts.length?'Log one more to see the line':'No data yet'}</div>`;
-  const W=340,H=170,pl=8,pr=8,pt=22,pb=24, vals=pts.map(p=>p.v); let mn=Math.min(...vals), mx=Math.max(...vals); if(mn===mx){mn-=1;mx+=1;} const pad=(mx-mn)*.12; mn-=pad; mx+=pad;
+  const W=340,H=170,pl=8,pr=8,pt=22,pb=24, vals=pts.map(p=>p.v); const allv=vals.concat(o.trend&&o.trend.length===pts.length?o.trend:[]); let mn=Math.min(...allv), mx=Math.max(...allv); if(mn===mx){mn-=1;mx+=1;} const pad=(mx-mn)*.12; mn-=pad; mx+=pad;
   const X=k=>pl+k*(W-pl-pr)/(pts.length-1), Y=v=>pt+(1-(v-mn)/(mx-mn))*(H-pt-pb);
   const d=pts.map((p,k)=>`${k?'L':'M'}${X(k).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
-  let avg=''; if(o.avg){ const a=vals.map((_,k)=>{const s=vals.slice(Math.max(0,k-6),k+1);return s.reduce((x,y)=>x+y,0)/s.length;}); avg=`<path d="${a.map((v,k)=>`${k?'L':'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ')}" stroke="#fff" stroke-opacity=".4" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>`; }
+  let avg=''; if(o.trend&&o.trend.length===pts.length){ avg=`<path d="${o.trend.map((v,k)=>`${k?'L':'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ')}" stroke="#fff" stroke-opacity=".75" stroke-width="2" fill="none" stroke-linecap="round"/>`; } else if(o.avg){ const a=vals.map((_,k)=>{const s=vals.slice(Math.max(0,k-6),k+1);return s.reduce((x,y)=>x+y,0)/s.length;}); avg=`<path d="${a.map((v,k)=>`${k?'L':'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`).join(' ')}" stroke="#fff" stroke-opacity=".4" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>`; }
   const step=Math.ceil(pts.length/7), best=Math.max(...vals);
   const xl=pts.map((p,k)=>(k%step===0||k===pts.length-1)&&!(k!==pts.length-1&&pts.length-1-k<step&&k%step===0&&k!==0&&pts.length>8)?`<text x="${X(k)}" y="${H-6}" fill="#7b7f8c" font-size="10" text-anchor="${k===0?'start':k===pts.length-1?'end':'middle'}">${esc(p.x)}</text>`:'').join('');
   const lab=o.labels!==false&&pts.length<=14 ? pts.map((p,k)=>`<text x="${X(k)}" y="${Y(p.v)-9}" fill="${k===pts.length-1?'#8fd3ff':'#c9ccd6'}" font-size="10" font-weight="700" text-anchor="${k===0?'start':k===pts.length-1?'end':'middle'}">${esc(p.t??p.v)}</text>`).join('') : '';
