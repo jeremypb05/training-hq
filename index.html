@@ -73,10 +73,22 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 /* suggestions */
 .sug{display:flex;flex-direction:column;gap:4px;margin-top:6px}.sug button{display:flex;justify-content:space-between;background:var(--card2);border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:12px;font-size:15px;font-family:inherit;text-align:left}.sug span{color:var(--mut);font-size:12px}
 .chips.scroll{overflow-x:auto;scrollbar-width:none}.chips.scroll::-webkit-scrollbar{display:none}
+/* week strip */
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:14px}
+.wd{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:7px 0 8px;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--mut);font-family:inherit}
+.wd span{font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}.wd b{font-size:17px;color:var(--txt);font-weight:800}.wd i{font-style:normal;font-size:9px;max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd.today{border-color:rgba(143,211,255,.45)}.wd.a{background:var(--txt);border-color:var(--txt)}.wd.a span,.wd.a i{color:#3a3d46}.wd.a b{color:#0a0a0d}
+.wd em{position:absolute;top:5px;right:6px;width:5px;height:5px;border-radius:50%;background:var(--acc)}
+/* last vs goal */
+.lg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 6px}.lg>div{border-radius:14px;padding:9px 11px}.lg .k{font-size:9.5px;letter-spacing:.1em;font-weight:700}.lg .v{font-size:15px;font-weight:800;margin-top:3px}
+.lgl{background:var(--card2)}.lgl .k{color:var(--mut)}.lgg{background:rgba(143,211,255,.1);border:1px solid rgba(143,211,255,.3)}.lgg .k,.lgg .v{color:var(--acc)}
+/* editor */
+.erow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:6px}.erow button{background:var(--card2);border:0;color:var(--txt);border-radius:9px;width:32px;height:30px;margin-left:4px;font-size:14px}
+.erow label{font-size:10px;color:var(--mut);font-weight:600}.in.sm{padding:9px;font-size:15px;margin-top:3px}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v7</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v8</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -104,7 +116,7 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v7</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v8</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
@@ -202,13 +214,18 @@ function streak(){
   const start = new Date(2026,9,13), set = new Set(all.filter(d=>d&&d>=start).map(d=>d.toDateString()));
   const days = Math.floor((todayDate()-start)/864e5)+1; return `${set.size} of ${days}`;
 }
+function weekStrip(){ const td=todayDate(); const logged=new Set(withYears([...S.data.lifts.map(r=>r[0]),...S.data.cardio.map(r=>r[0])]).filter(Boolean).map(d=>d.toDateString()));
+  let h='<div class="week">';
+  for(let k=0;k<7;k++){ const d=new Date(td); d.setDate(td.getDate()+k); const dn=WD[d.getDay()]; const pl=planFor(dn); const sp=(pl[0]?.split||'Rest').split(/[ +]/)[0];
+    h+=`<button class="wd ${dn===S.day?'a':''} ${k===0?'today':''}" onclick="S.day='${dn}';render()"><span>${k===0?'Today':dn}</span><b>${d.getDate()}</b><i>${esc(sp)}</i>${logged.has(d.toDateString())?'<em></em>':''}</button>`; }
+  return h+'</div>'; }
 function vToday(){
   const plan = planFor(S.day), split = plan[0]?.split || 'Rest day';
   const doneN = plan.filter(e=>S.sess[key(e)]?.done).length;
   const isToday = S.day===S.data.today.slice(0,3);
-  let h = `<div class="top"><div><div class="eb">${esc(isToday?S.data.today:S.day)} · &#x1F525; ${streak()}</div><h1>${esc(split)}</h1></div><div class="pill">${doneN} / ${plan.length}</div></div>
+  let h = `<div class="top"><div><div class="eb">${esc(isToday?S.data.today:S.day)} · &#x1F525; ${streak()}</div><h1>${esc(split)}</h1></div><div style="display:flex;gap:6px;align-items:center"><button class="pill" style="border:0;color:var(--txt);background:var(--card2);font-family:inherit" onclick="openEdit()">Edit</button><div class="pill">${doneN} / ${plan.length}</div></div></div>
   <div class="bar"><i style="width:${plan.length?doneN/plan.length*100:0}%"></i></div>
-  <div class="days">${DAYS.map(d=>`<button class="chip ${d===S.day?'a':''}" onclick="S.day='${d}';render()">${d}</button>`).join('')}</div>`;
+  ${weekStrip()}`;
   let activeSet=false;
   plan.forEach((ex,i)=>{ const t=target(ex), ss=sessFor(ex,t); const act = !ss.done && !activeSet; if(act) activeSet=true; h += card(ex,t,ss,i,act); });
   (S.sess.__extra||[]).forEach(x=> h+=`<div class="ex dn"><div class="eh"><div><div class="nm">${esc(x.exercise)}</div><div class="meta">${esc(x.summary)}</div></div><div class="ok">✓</div></div></div>`);
@@ -224,9 +241,11 @@ function card(ex,t,ss,i,act){
     ${act?`<div class="grid3" style="margin-top:12px"><input class="in" id="c_mi" inputmode="decimal" placeholder="Miles"><input class="in" id="c_t" inputmode="numeric" placeholder="m:ss"><input class="in" id="c_sp" placeholder="Speed"></div>
     <button class="btn" style="margin-top:8px" onclick="logRun(${i})">Log run</button>`:''}</div>`;
   const wTxt = ex.kind==='H' ? `${t.reps} s` : t.w==null ? 'Set baseline' : `${t.w||'BW'} × ${t.reps}`;
-  const goal = ex.kind==='H' ? '60 s' : ex.kind==='P' ? '25 reps' : t.best ? `${t.best.w||'BW'} × ${ex.max}` : '—';
+  const goal = ex.kind==='H' ? (t.best?Math.max(...liftHist(ex.name).map(r=>Math.max(0,...repsOf(r))))+' s':'—') : ex.kind==='P' ? '25 reps' : t.best ? `${t.best.w||'BW'} × ${t.best.r}` : '—';
+  const L=lastOf(ex.name), ramp=L&&/Ramp: ([^.]+)/.exec(L[12]||''); const lastFull = !L ? 'First time: set your baseline' : ramp ? ramp[1].replace(/x/g,'×') : t.lastTxt;
   let h = `<div class="ex ${cls}" id="ex${i}"><div class="eh"><div><div class="nm">${esc(ex.name)}</div><div class="meta">${ex.style==='Ramp'?'Ramp':ex.sets+' sets'} · ${ex.kind==='H'?'seconds':ex.min+'-'+ex.max+' reps'} · rest ${fmtRest(ex.rest)}</div></div></div>
-  <div class="trio"><div class="tb"><div class="k">LAST</div><div class="v">${esc(t.lastTxt)}</div></div><div class="tb g"><div class="k">TODAY</div><div class="v">${esc(wTxt)}</div></div><div class="tb"><div class="k">BEST</div><div class="v">${esc(goal)}</div></div></div>`;
+  <div class="lg"><div class="lgl"><div class="k">LAST TIME${L?' · '+esc(L[0]||''):''}</div><div class="v">${esc(lastFull)}</div></div><div class="lgg"><div class="k">TODAY'S GOAL</div><div class="v">${esc(wTxt)}</div></div></div>
+  <div class="meta" style="margin:-2px 0 4px">Best ${esc(goal)}${L&&L[10]?' · last verdict <b style="color:'+(L[10]==='UP'?'var(--acc)':'var(--mut)')+'">'+esc(L[10])+'</b>':''}</div>`;
   if(!act) return h+'</div>';
   if(ex.kind==='H'){
     ss.hang.forEach((s,j)=> h+=`<div class="setr"><span class="sn">Hang ${j+1}</span><div class="stp"><button onclick="hang(${i},${j},-5)">−</button><b>${s} s</b><button onclick="hang(${i},${j},5)">+</button></div><button class="tap ${ss.hdone&&ss.hdone[j]?'y':''}" onclick="tickHang(${i},${j})">✓</button></div>`);
@@ -301,6 +320,29 @@ function toast(msg, onUndo, onCommit){ commitPending(); S.pending={onUndo,onComm
 function commitPending(){ clearTimeout(toastT); $('toast').style.display='none'; const p=S.pending; S.pending=null; if(p&&p.onCommit) p.onCommit(); }
 function undo(){ clearTimeout(toastT); $('toast').style.display='none'; const p=S.pending; S.pending=null; if(p&&p.onUndo) p.onUndo(); S.rest=null; }
 function flash(t){ const f=$('flash'); f.innerHTML=`<div>${t}</div>`; f.style.display='grid'; setTimeout(()=>f.style.display='none',1700); }
+
+
+/* ---------- PLAN EDITOR (edit any day from Today) ---------- */
+function kindFor(name,type,max){ const p=S.data.plan.map(parsePlan).find(x=>x.name===name); if(p) return p.kind; if(type==='Cardio') return 'R'; if(type==='Time') return 'H'; if(type==='BW') return 'B'; return max<=8?'C':'I'; }
+function openEdit(){ const pl=planFor(S.day); S.ed={ day:S.day, split: pl[0]?.split||'', rows: pl.map(x=>({name:x.name,type:x.type,style:x.style,sets:x.sets,reps:x.min===x.max?String(x.max):x.min+'-'+x.max,rest:x.rest,kind:x.kind,step:x.step})) }; drawEdit(); }
+function drawEdit(){ const e=S.ed; openSheet(`<div class="eb">Edit plan</div><h1 style="font-size:22px">${e.day}</h1>
+  <div class="lab">SPLIT NAME</div><input class="in" value="${esc(e.split)}" oninput="S.ed.split=this.value" placeholder="e.g. Upper">
+  <div class="lab">EXERCISES · ${e.rows.length}</div>
+  ${e.rows.map((r,k)=>`<div class="erow"><div class="eh"><b>${esc(r.name)}</b><span><button onclick="mvE(${k},-1)">↑</button><button onclick="mvE(${k},1)">↓</button><button onclick="rmE(${k})">✕</button></span></div>
+   ${r.kind==='R'?'<div class="meta">Cardio</div>':`<div class="grid3" style="margin-top:6px"><label>Sets<input class="in sm" inputmode="numeric" value="${r.sets}" oninput="S.ed.rows[${k}].sets=+this.value"></label><label>Reps<input class="in sm" value="${esc(r.reps)}" oninput="S.ed.rows[${k}].reps=this.value"></label><label>Rest s<input class="in sm" inputmode="numeric" value="${r.rest}" oninput="S.ed.rows[${k}].rest=+this.value"></label></div>`}</div>`).join('')}
+  <div class="lab">ADD EXERCISE</div><input class="in" id="e_n" placeholder="Type a name… e.g. Incline Curl" autocomplete="off" oninput="sugE()"><div id="e_sug" class="sug"></div>
+  <div class="grid2" style="margin-top:14px"><button class="btn ghost" onclick="closeSheet()">Cancel</button><button class="btn" onclick="saveEdit()">Save ${e.day}</button></div>`); }
+function mvE(k,d){ const r=S.ed.rows, j=k+d; if(j<0||j>=r.length) return; [r[k],r[j]]=[r[j],r[k]]; drawEdit(); }
+function rmE(k){ S.ed.rows.splice(k,1); drawEdit(); }
+function sugE(){ const v=$('e_n').value.trim(), q=v.toLowerCase().replace(/[^a-z0-9]/g,''); if(!q){ $('e_sug').innerHTML=''; return; }
+  const list=allNames().filter(n=>n.toLowerCase().replace(/[^a-z0-9]/g,'').includes(q)).slice(0,5);
+  $('e_sug').innerHTML=list.map(n=>`<button onclick="addE('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}<span>add</span></button>`).join('')+(list.some(n=>n.toLowerCase()===v.toLowerCase())?'':`<button onclick="addE('${esc(v).replace(/'/g,"\\'")}',1)">＋ New: ${esc(v)}<span>add</span></button>`); }
+function addE(n,isNew){ const p=S.data.plan.map(parsePlan).find(x=>x.name===n); const L=lastOf(n);
+  const type=p?.type||L?.[4]||'Stack'; const reps=p?(p.min===p.max?String(p.max):p.min+'-'+p.max):'8-10';
+  S.ed.rows.push({name:n,type,style:p?.style||'Straight',sets:p?.sets||2,reps,rest:p?.rest||90,kind:p?.kind||kindFor(n,type,10),step:p?.step||(type==='DB'||type==='KB'?5:10)}); drawEdit(); }
+async function saveEdit(){ const e=S.ed; const rows=e.rows.map(r=>[e.day,e.split||'Workout',r.name,r.type,r.style,r.sets,r.reps,r.rest,r.kind,r.step]);
+  try{ flash('Saving…'); await call('savePlanDay', e.day, rows); S.data.plan = S.data.plan.filter(r=>r[0]!==e.day).concat(rows.map(r=>r.map(String))); closeSheet(); flash('Plan saved ✓'); render(); }
+  catch(err){ flash('Not saved, check signal'); } }
 
 
 /* add extra exercise (with suggestions from your history) */
@@ -397,12 +439,19 @@ function metricOf(n){ const hs=liftHist(n); const weighted=hs.some(r=>(num(r[5])
 function vProgress(){ if(S.lift) return vLift(S.lift);
   let h=`<div class="top"><div><div class="eb">Since Oct 13</div><h1>Progress</h1></div></div>
   <div class="seg">${[['lifts','Lifts'],['cardio','Cardio']].map(([k,l])=>`<button class="${S.prog===k?'a':''}" onclick="S.prog='${k}';render()">${l}</button>`).join('')}</div>`;
-  if(S.prog==='cardio'){ const pr=S.data.cardio.filter(r=>/0\.5 mi Timed/.test(r[2])&&r[4]); const ds=withYears(S.data.cardio.map(r=>r[0]));
-    const prs=S.data.cardio.map((r,k)=>({r,d:ds[k]})).filter(x=>/0\.5 mi Timed/.test(x.r[2])&&x.r[4]);
-    const best=pr.map(r=>toSec(r[4])).sort((a,b)=>a-b)[0];
-    h+=`<div class="card"><div class="eb">0.5 mi PR</div><div class="big" style="justify-content:flex-start"><span class="n" style="font-size:44px">${best?secTo(best):'—'}</span></div><div class="meta" style="margin-bottom:8px">Next goal: ${best?secTo(best-3):'—'} from a full stop</div>
-    ${chart(prs.slice(-8).map(x=>({v:-toSec(x.r[4]), x:x.d?md(x.d):'', t:x.r[4]})),{})}<div class="meta" style="font-size:10.5px">Higher = faster</div></div>
-    <div class="card" style="padding:2px 15px">${S.data.cardio.slice().reverse().slice(0,20).map(r=>`<div class="row2"><span>${esc(r[0])} · ${esc(r[2])}</span><span class="hold">${esc(r[4]||r[3]||'')}</span></div>`).join('')}</div>`;
+  if(S.prog==='cardio'){ const ds=withYears(S.data.cardio.map(r=>r[0])); const all=S.data.cardio.map((r,k)=>({r,d:ds[k]}));
+    const types=[...new Set(all.map(x=>x.r[2]).filter(Boolean))]; const ty=S.ct&&types.includes(S.ct)?S.ct:(types.find(t=>/0\.5/.test(t))||types[0]);
+    const label=t=>/0\.5/.test(t)?'0.5 mi PR':/Walk \+ Run/.test(t)?'Easy mile':t;
+    const rows=all.filter(x=>x.r[2]===ty);
+    const rounds=r=>{ const m=/x\s*(\d+)/i.exec(r[6]||''); return m?+m[1]:null; };
+    let pts, big, sub, note='';
+    if(/Sprint|Interval/.test(ty)){ pts=rows.map(x=>({v:rounds(x.r)||0,x:x.d?md(x.d):'',t:(rounds(x.r)||'?')+' rds'})).filter(p=>p.v); big=pts.length?Math.max(...pts.map(p=>p.v))+' rounds':'—'; sub='Best rounds · next: add a round (max 8)'; }
+    else if(/^Walk$/.test(ty)){ pts=rows.map(x=>({v:num(x.r[3])||0,x:x.d?md(x.d):'',t:(num(x.r[3])||0)+' mi'})); big=rows.length+' walks'; sub='Daily 60 min at 3.0 mph'; }
+    else { const tr=rows.filter(x=>x.r[4]); pts=tr.map(x=>({v:-toSec(x.r[4]),x:x.d?md(x.d):'',t:x.r[4]})); const b=tr.map(x=>toSec(x.r[4])).sort((a,c)=>a-c)[0]; big=b?secTo(b):'—'; sub=/0\.5/.test(ty)&&b?'Best · next goal '+secTo(b-3)+' from a full stop':'Best time'; note='Higher = faster'; }
+    h+=`<div class="chips scroll">${types.map(t=>`<button class="chip ${t===ty?'a':''}" onclick="S.ct='${esc(t)}';render()">${esc(label(t))}</button>`).join('')}</div>
+    <div class="card"><div class="eb">${esc(label(ty))}</div><div class="big" style="justify-content:flex-start"><span class="n" style="font-size:42px">${big}</span></div><div class="meta" style="margin-bottom:8px">${sub}</div>
+    ${chart(pts.slice(-8),{})}${note?`<div class="meta" style="font-size:10.5px">${note}</div>`:''}</div>
+    <div class="card" style="padding:2px 15px">${rows.slice().reverse().map(x=>`<div class="row2"><span>${esc(x.r[0])}</span><span class="hold">${esc([x.r[4],x.r[6]].filter(Boolean).join(' · ')||x.r[3]||'')}</span></div>`).join('')}</div>`;
     return h; }
   h+='<div class="card" style="padding:2px 15px">';
   const items=[...new Set(S.data.lifts.map(r=>r[3]))].map(n=>{ const m=metricOf(n), vs=m.pts.map(p=>p.v); return {n,m,vs,gain:vs.length?vs[vs.length-1]-vs[0]:0}; }).sort((a,b)=>b.m.pts.length-a.m.pts.length);
