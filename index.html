@@ -76,7 +76,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v6</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v7</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -96,12 +96,15 @@ const store = { get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; 
 /* ============ SERVER (with offline queue) ============ */
 const hasGas = typeof google !== 'undefined' && google.script && google.script.run;
 const API_URL = 'https://script.google.com/macros/s/AKfycby00udjaeE7dkLxI7L6G88WCBAlWElCeOkPXsJ1fcph7Gpc6VZnRsthfHIfsHk8LEM6FA/exec';
-(function(){ const m = location.hash.match(/k=([^&]+)/); if(m){ try{ localStorage.setItem('hq_key', decodeURIComponent(m[1])); }catch(e){} try{ window.history.replaceState(null,'',location.pathname); }catch(e){} } })();
+(function(){ const m = (location.hash+'&'+location.search).match(/[#?&]k=([^&]+)/); let k = m ? decodeURIComponent(m[1]) : '';
+  try{ if(k) localStorage.setItem('hq_key', k); else k = localStorage.getItem('hq_key')||''; }catch(e){}
+  // keep the key in the address (?k=) so "Add to Home Screen" carries it (home-screen apps have separate storage on iPhone)
+  try{ if(k) window.history.replaceState(null,'',location.pathname+'?k='+encodeURIComponent(k)); }catch(e){} })();
 function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ return ''; } }
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v6</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v7</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
