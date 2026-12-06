@@ -76,7 +76,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v5</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v6</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -96,12 +96,12 @@ const store = { get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; 
 /* ============ SERVER (with offline queue) ============ */
 const hasGas = typeof google !== 'undefined' && google.script && google.script.run;
 const API_URL = 'https://script.google.com/macros/s/AKfycby00udjaeE7dkLxI7L6G88WCBAlWElCeOkPXsJ1fcph7Gpc6VZnRsthfHIfsHk8LEM6FA/exec';
-(function(){ const m = location.hash.match(/k=([^&]+)/); if(m){ try{ localStorage.setItem('hq_key', decodeURIComponent(m[1])); }catch(e){} history.replaceState(null,'',location.pathname); } })();
+(function(){ const m = location.hash.match(/k=([^&]+)/); if(m){ try{ localStorage.setItem('hq_key', decodeURIComponent(m[1])); }catch(e){} try{ window.history.replaceState(null,'',location.pathname); }catch(e){} } })();
 function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ return ''; } }
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v5</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v6</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
@@ -134,8 +134,8 @@ function todayDate(){ const p=S.data.today.split(' '); const now=new Date(); ret
 
 /* ============ RULES (progressive overload) ============ */
 function parsePlan(r){ const [a,b] = String(r[6]).split('-'); return { day:r[0], split:r[1], name:r[2], type:r[3], style:(r[4]||'Straight'), sets:+r[5]||2, min:+a||0, max:+(b||a)||0, rest:+r[7]||90, kind:r[8]||'I', step:+r[9]||10 }; }
-function history(name){ return S.data.lifts.filter(r=>r[3]===name); }
-function lastOf(name){ const h = history(name); return h[h.length-1]||null; }
+function liftHist(name){ return S.data.lifts.filter(r=>r[3]===name); }
+function lastOf(name){ const h = liftHist(name); return h[h.length-1]||null; }
 function repsOf(r){ return [r[7],r[8],r[9]].map(num).filter(v=>v!=null); }
 function round5(w){ return Math.round(w/5)*5; }
 function target(ex){
@@ -150,7 +150,7 @@ function target(ex){
   if(ex.kind==='B' && lastR.length) reps = Math.max(ex.min, Math.min(ex.max, Math.max(...lastR)+1));
   return { w, reps, lastTxt, lastW, lastR, best: bestOf(ex.name) };
 }
-function bestOf(name){ let b=null; history(name).forEach(r=>{ const w=num(r[5])||0, top=Math.max(0,...repsOf(r)); if(!b||w>b.w||(w===b.w&&top>b.r)) b={w,r:top}; }); return b; }
+function bestOf(name){ let b=null; liftHist(name).forEach(r=>{ const w=num(r[5])||0, top=Math.max(0,...repsOf(r)); if(!b||w>b.w||(w===b.w&&top>b.r)) b={w,r:top}; }); return b; }
 function verdict(ex, sets){
   const work = sets.filter(s=>s.label!=='WU'); const reps = work.map(s=>s.r); const top = work[work.length-1]||{w:0,r:0};
   const w = Math.max(...work.map(s=>s.w||0));
@@ -311,7 +311,7 @@ function openAdd(){ openSheet(`<div class="eb">Extra</div><h1 style="font-size:2
 function suggest(){ const q=$('a_n').value.trim().toLowerCase().replace(/[^a-z0-9]/g,''); const box=$('a_sug');
   if(!q){ box.innerHTML=''; return; }
   const list=allNames().filter(n=>n.toLowerCase().replace(/[^a-z0-9]/g,'').includes(q)).slice(0,6);
-  box.innerHTML=list.map(n=>`<button onclick="pickEx('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}<span>${history(n).length?history(n).length+'×':'plan'}</span></button>`).join(''); }
+  box.innerHTML=list.map(n=>`<button onclick="pickEx('${esc(n).replace(/'/g,"\\'")}')">${esc(n)}<span>${liftHist(n).length?liftHist(n).length+'×':'plan'}</span></button>`).join(''); }
 function pickEx(n){ $('a_n').value=n; $('a_sug').innerHTML='';
   const p=S.data.plan.map(parsePlan).find(x=>x.name===n) || {name:n,kind:'I',max:10,min:8,sets:2,step:10,style:'Straight'};
   const L=lastOf(n), t=target(p); if(L&&L[4]) $('a_t').value=L[4]; else if(p.type) $('a_t').value=p.type;
@@ -388,7 +388,7 @@ function spark(vals){ if(vals.length<2) return '<svg width="56" height="22"></sv
 
 /* ---------- PROGRESS ---------- */
 // metric per lift: weight if it ever had weight, else best reps (or seconds)
-function metricOf(n){ const hs=history(n); const weighted=hs.some(r=>(num(r[5])||0)>0); const hang=/hang/i.test(n);
+function metricOf(n){ const hs=liftHist(n); const weighted=hs.some(r=>(num(r[5])||0)>0); const hang=/hang/i.test(n);
   const pts=hs.map((r,k)=>{ const w=num(r[5])||0, top=Math.max(0,...repsOf(r)); return { r, w, top, v: weighted? w : top }; });
   return { weighted, unit: weighted?'lb':hang?'s':'reps', pts, dates: withYears(hs.map(r=>r[0]||r[1])) }; }
 function vProgress(){ if(S.lift) return vLift(S.lift);
