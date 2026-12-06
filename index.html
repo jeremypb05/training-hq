@@ -20,7 +20,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .top{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px}
 .pill{font-size:12px;font-weight:700;color:var(--acc);background:rgba(143,211,255,.1);padding:6px 11px;border-radius:20px}
 .bar{height:5px;background:#1a1a21;border-radius:5px;margin-bottom:14px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:5px;transition:width .4s}
-.days{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;scrollbar-width:none}.days::-webkit-scrollbar{display:none}av
+.days{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;scrollbar-width:none}.days::-webkit-scrollbar{display:none}
 .chip{flex:none;font-size:12px;padding:7px 12px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:var(--mut);font-weight:600}
 .chip.a{background:var(--txt);color:#0a0a0d;border-color:var(--txt)}
 .ex{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:15px;margin-bottom:10px;transition:opacity .3s,border-color .3s}
@@ -98,7 +98,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v11</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v12</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -114,7 +114,6 @@ const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&l
 const num = v => { const n = parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?null:n; };
 const store = { get(k,d){ try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
 
-
 /* ============ SERVER (with offline queue) ============ */
 const hasGas = typeof google !== 'undefined' && google.script && google.script.run;
 const API_URL = 'https://script.google.com/macros/s/AKfycby00udjaeE7dkLxI7L6G88WCBAlWElCeOkPXsJ1fcph7Gpc6VZnRsthfHIfsHk8LEM6FA/exec';
@@ -126,8 +125,9 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v11</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v12</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
+  if(fn!=='getData') return once(); // writes never auto-retry (prevents duplicate rows)
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function callPost(fn, ...args){
   if(hasGas) return call(fn, ...args);
@@ -135,10 +135,9 @@ function callPost(fn, ...args){
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
 let flushing=false;
 async function flush(){ if(flushing) return; flushing=true; let q = store.get('hq_q',[]);
-  while(q.length){ try{ await call(q[0].fn, ...q[0].args); q.shift(); store.set('hq_q',q); }catch(e){ break; } }
+  while(q.length){ try{ await call(q[0].fn, ...q[0].args); q.shift(); store.set('hq_q',q); }catch(e){ if(typeof e==='string'){ q.shift(); store.set('hq_q',q); flash('Not saved: '+e.slice(0,40)); continue; } break; } }
   flushing=false; const el=$('sync'); if(el) el.textContent = q.length ? `${q.length} waiting to sync (offline)` : 'All synced to Google Sheets ✓'; }
 setInterval(flush, 20000);
-
 
 /* ============ LOAD ============ */
 async function load(){
@@ -150,7 +149,6 @@ async function load(){
   render(); flush();
 }
 
-
 /* ============ DATES ============ */
 function withYears(list){ // list of 'Tue Dec 1' in row order -> Date
   let y = 2026, prev = null;
@@ -158,7 +156,6 @@ function withYears(list){ // list of 'Tue Dec 1' in row order -> Date
     if(m==null||!d) return null; if(prev!=null && m < prev-6) y++; prev = m; return new Date(y,m,d); });
 }
 function todayDate(){ const p=S.data.today.split(' '); const now=new Date(); return new Date(now.getFullYear(),MONTHS[p[1]],+p[2]); }
-
 
 /* ============ RULES (progressive overload) ============ */
 function parsePlan(r){ const [a,b] = String(r[6]).split('-'); return { day:r[0], split:r[1], name:r[2], type:r[3], style:(r[4]||'Straight'), sets:+r[5]||2, min:+a||0, max:+(b||a)||0, rest:+r[7]||90, kind:r[8]||'I', step:+r[9]||10 }; }
@@ -192,7 +189,6 @@ function verdict(ex, sets){
 }
 function plates(total, type){ if(!['Barbell','Plate','Smith'].includes(type)||!total) return ''; let side = total/2, out=[]; for(const p of [45,35,25,10,5,2.5]){ while(side>=p-0.01){ out.push(p); side-=p; } } return out.join(' + '); }
 
-
 /* ============ SESSION ============ */
 function planFor(day){ return S.data.plan.map(parsePlan).filter(p=>p.day===day); }
 function buildSets(ex,t){
@@ -207,7 +203,6 @@ function key(ex){ return ex.name; }
 function sessFor(ex,t){ const k=key(ex); if(!S.sess[k]) S.sess[k] = { sets: buildSets(ex,t), hang:[t.reps, Math.max(10,t.reps-15)], done:false }; return S.sess[k]; }
 function saveSess(){ store.set('hq_sess_'+S.data.today, S.sess); }
 
-
 /* ============ RENDER ============ */
 const ICON = {
  today:'<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10h14M5 6v8M15 6v8M1 8v4M19 8v4"/></svg>',
@@ -219,7 +214,6 @@ function render(){
   flush();
 }
 function go(t){ S.tab=t; S.lift=null; render(); window.scrollTo(0,0); }
-
 
 /* ---------- TODAY ---------- */
 function streak(){
@@ -287,7 +281,6 @@ const secTo = s => `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0
 const fmtRest = s => s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : s+' s';
 const fmtSec = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 
-
 function addSet(i){ const ss=S.sess[key(curEx(i))]; const work=ss.sets.filter(x=>x.label!=='WU'); const last=work[work.length-1]||{w:0,r:8};
   const n=work.length+1; ss.sets.push({label: curEx(i).style==='Ramp'?'Top '+n:'Set '+n, w:last.w, r:last.r, done:false}); saveSess(); render(); }
 function rmSet(i){ const ss=S.sess[key(curEx(i))]; const k=ss.sets.map((x,j)=>x.label!=='WU'&&!x.done?j:-1).filter(j=>j>=0).pop(); if(k==null||ss.sets.filter(x=>x.label!=='WU').length<=1) return; ss.sets.splice(k,1); saveSess(); render(); }
@@ -297,7 +290,6 @@ function adj(i,j,f,d){ const ex=curEx(i), ss=S.sess[key(ex)], s=ss.sets[j];
   else s.r = Math.max(0,s.r+d);
   saveSess(); render(); }
 function hang(i,j,d){ const ss=S.sess[key(curEx(i))]; ss.hang[j]=Math.max(5,ss.hang[j]+d); saveSess(); render(); }
-
 
 /* tap ✓ -> mark, start rest, undo window, then commit */
 function tick(i,j){ const ex=curEx(i), ss=S.sess[key(ex)], s=ss.sets[j];
@@ -309,7 +301,6 @@ function tick(i,j){ const ex=curEx(i), ss=S.sess[key(ex)], s=ss.sets[j];
 function tickHang(i,j){ const ex=curEx(i), ss=S.sess[key(ex)]; ss.hdone = ss.hdone||[]; if(ss.hdone[j]){ ss.hdone[j]=false; saveSess(); render(); return; }
   commitPending(); ss.hdone[j]=true; saveSess(); const all = ss.hang.every((_,k)=>ss.hdone[k]);
   toast(`Hang ${j+1}: ${ss.hang[j]} s`, ()=>{ ss.hdone[j]=false; saveSess(); render(); }, all?()=>finishHang(i):null); if(!all) startRest(i,ex.rest); render(); }
-
 
 function finishLift(i){ const ex=curEx(i), ss=S.sess[key(ex)], t=target(ex);
   const v = verdict(ex, ss.sets), wu = ss.sets.filter(s=>s.label==='WU').map(s=>`${s.w}x${s.r}`).join(', ');
@@ -334,13 +325,11 @@ function logRun(i){ const ex=curEx(i), t=$('c_t').value.trim(), [m,s]=t.split(':
   if(c.type==='0.5 mi Timed' && t && pr && toSec(t)<pr){ confetti(); flash('NEW PR &#x1F3C6;'); ss.pr=true; }
   S.data.cardio.push([S.data.today,'',c.type,c.miles,t,'',c.speeds,'']); saveSess(); render(); }
 
-
 /* rest timer */
 let restInt=null;
 function startRest(i,sec){ clearInterval(restInt); if(!sec) return; S.rest={i,left:sec};
   restInt=setInterval(()=>{ if(!S.rest) return clearInterval(restInt); S.rest.left--; const el=$('restT'); if(el) el.textContent=fmtSec(Math.max(0,S.rest.left));
     if(S.rest.left<=0){ clearInterval(restInt); S.rest=null; try{navigator.vibrate&&navigator.vibrate(300);}catch(e){} render(); } },1000); }
-
 
 /* undo toast: commit runs after 5 s unless undone */
 let toastT=null;
@@ -356,7 +345,6 @@ function confetti(){ const c=document.createElement('canvas'); c.style.cssText='
       if(p.sh===0) x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); else if(p.sh===1){ x.beginPath(); x.arc(0,0,p.s/2.6,0,7); x.fill(); } else { x.beginPath(); x.moveTo(0,-p.s/2); x.lineTo(p.s/2,p.s/2); x.lineTo(-p.s/2,p.s/2); x.fill(); } x.restore(); });
     if(el<3.3) requestAnimationFrame(f); else c.remove(); })(t0); }
 function flash(t){ const f=$('flash'); f.innerHTML=`<div>${t}</div>`; f.style.display='grid'; setTimeout(()=>f.style.display='none',1700); }
-
 
 /* ---------- PHOTOS (Sunday check-in) ---------- */
 const POSES=['Front','Front Flex','Side Left','Side Right','Back','Back Flex'];
@@ -377,7 +365,6 @@ async function pickPhoto(k,inp){ const f=inp.files&&inp.files[0]; if(!f) return;
 async function savePhotos(){ const ks=Object.keys(S.ph); if(!ks.length||S.phSaving) return; let done=0;
   for(const p of ks){ S.phSaving=(done+1)+'/'+ks.length; render(); try{ await callPost('savePhoto', S.data.today, p, S.ph[p].full, S.ph[p].thumb); delete S.ph[p]; }catch(e){ S.phSaving=null; render(); return flash('Upload failed, try again'); } done++; }
   S.phSaving=null; S.photos=null; confetti(); flash('Check-in saved ✓'); render(); }
-
 
 /* ---------- PLAN EDITOR (edit any day from Today) ---------- */
 function kindFor(name,type,max){ const p=S.data.plan.map(parsePlan).find(x=>x.name===name); if(p) return p.kind; if(type==='Cardio') return 'R'; if(type==='Time') return 'H'; if(type==='BW') return 'B'; return max<=8?'C':'I'; }
@@ -400,7 +387,6 @@ function addE(n,isNew){ const p=S.data.plan.map(parsePlan).find(x=>x.name===n); 
 async function saveEdit(){ const e=S.ed; const rows=e.rows.map(r=>[e.day,e.split||'Workout',r.name,r.type,r.style,r.sets,r.reps,r.rest,r.kind,r.step]);
   try{ flash('Saving…'); await call('savePlanDay', e.day, rows); S.data.plan = S.data.plan.filter(r=>r[0]!==e.day).concat(rows.map(r=>r.map(String))); closeSheet(); flash('Plan saved ✓'); render(); }
   catch(err){ flash('Not saved, check signal'); } }
-
 
 /* add extra exercise (with suggestions from your history) */
 function allNames(){ return [...new Set([...S.data.plan.map(r=>r[2]), ...S.data.lifts.map(r=>r[3])].filter(Boolean))].sort(); }
@@ -427,7 +413,6 @@ function saveAdd(){ const n=$('a_n').value.trim(); if(!n) return; const reps=$('
   queue('logLift',[row]); S.data.lifts.push([S.data.today,S.data.today.slice(0,3),row.split,n,typ,String(row.weight),'',...[0,1,2].map(k=>String(reps[k]??'')),v.v,String(v.next),row.notes]);
   (S.sess.__extra=S.sess.__extra||[]).push({exercise:n,summary:`${w||'BW'} × ${reps.join('/')} · ${v.v}`}); saveSess(); closeSheet(); render(); }
 
-
 /* session summary */
 function openSummary(){ commitPending(); const plan=planFor(S.day).filter(e=>S.sess[key(e)]?.done); const up=plan.filter(e=>S.sess[key(e)].v==='UP').length, prs=plan.filter(e=>S.sess[key(e)].pr).length;
   const lines = plan.map(e=>`${e.name} - ${S.sess[key(e)].summary}`).concat((S.sess.__extra||[]).map(x=>`${x.exercise} - ${x.summary}`));
@@ -440,7 +425,6 @@ function openSummary(){ commitPending(); const plan=planFor(S.day).filter(e=>S.s
 function copySum(){ const t=$('sumTxt'); t.select(); try{ navigator.clipboard.writeText(t.value).catch(()=>document.execCommand('copy')); }catch(e){ document.execCommand('copy'); } flash('Copied ✓'); }
 function openSheet(h){ $('pane').innerHTML=h; $('sheet').style.display='flex'; }
 function closeSheet(){ $('sheet').style.display='none'; }
-
 
 /* ---------- WEIGHT ---------- */
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -483,7 +467,6 @@ function saveWeight(){ const w=num($('w_in').value); if(!w||w<80||w>400) return 
   const prevLow=Math.min(...weightSeries().map(p=>p.w));
   if(i>=0) S.data.weights[i][1]=String(w); else S.data.weights.push([S.data.today,String(w)]); flash(w<prevLow?'NEW LOW &#x1F525;':'Saved ✓'); render(); }
 
-
 /* chart: pts = [{v, x(label), t(value text)}] */
 function chart(pts,o={}){ if(pts.length<2) return `<div class="meta" style="padding:34px 0;text-align:center">${pts.length?'Log one more to see the line':'No data yet'}</div>`;
   const W=340,H=170,pl=8,pr=8,pt=22,pb=24, vals=pts.map(p=>p.v); const allv=vals.concat(o.trend&&o.trend.length===pts.length?o.trend:[]); let mn=Math.min(...allv), mx=Math.max(...allv); if(mn===mx){mn-=1;mx+=1;} const pad=(mx-mn)*.12; mn-=pad; mx+=pad;
@@ -499,7 +482,6 @@ function chart(pts,o={}){ if(pts.length<2) return `<div class="meta" style="padd
   ${o.fill?`<path d="${d} L${X(pts.length-1)} ${H-pb} L${X(0)} ${H-pb}Z" fill="url(#gf)"/>`:''}<path d="${d}" stroke="#8fd3ff" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>${avg}${dots}${lab}${xl}</svg>`; }
 function spark(vals){ if(vals.length<2) return '<svg width="56" height="22"></svg>'; const mn=Math.min(...vals),mx=Math.max(...vals),r=(mx-mn)||1;
   return `<svg width="56" height="22" viewBox="0 0 56 22"><path d="${vals.map((v,k)=>`${k?'L':'M'}${(k*54/(vals.length-1)+1).toFixed(1)} ${(20-(v-mn)/r*18).toFixed(1)}`).join(' ')}" stroke="#8fd3ff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`; }
-
 
 /* ---------- PROGRESS ---------- */
 // metric per lift: weight if it ever had weight, else best reps (or seconds)
