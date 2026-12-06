@@ -86,10 +86,11 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .erow{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:6px}.erow button{background:var(--card2);border:0;color:var(--txt);border-radius:9px;width:32px;height:30px;margin-left:4px;font-size:14px}
 .erow label{font-size:10px;color:var(--mut);font-weight:600}.in.sm{padding:9px;font-size:15px;margin-top:3px}
 .startbtn{margin-top:4px;width:100%;background:none;border:1px solid var(--line);border-radius:12px;color:var(--acc);font-weight:700;font-size:13px;padding:9px;font-family:inherit}
+.setctl{display:flex;gap:6px;margin-top:8px}.setctl button{flex:1;background:var(--card2);border:0;border-radius:11px;color:var(--mut);font-weight:700;font-size:12.5px;padding:9px;font-family:inherit}.setctl button:disabled{opacity:.35}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v9</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v10</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -117,7 +118,7 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v9</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v10</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
 function queue(fn,args){ const q = store.get('hq_q',[]); q.push({fn,args}); store.set('hq_q',q); flush(); }
@@ -255,8 +256,9 @@ function card(ex,t,ss,i,act){
     ss.hang.forEach((s,j)=> h+=`<div class="setr"><span class="sn">Hang ${j+1}</span><div class="stp"><button onclick="hang(${i},${j},-5)">−</button><b>${s} s</b><button onclick="hang(${i},${j},5)">+</button></div><button class="tap ${ss.hdone&&ss.hdone[j]?'y':''}" onclick="tickHang(${i},${j})">✓</button></div>`);
   } else {
     const pl = plates(ss.sets[ss.sets.length-1].w, ex.type); if(pl) h += `<div class="plates">Working: <b>${pl}</b> per side</div>`;
-    ss.sets.forEach((s,j)=> h+=`<div class="setr"><span class="sn">${s.label.replace('Set ','S')}</span><div class="stp"><button onclick="adj(${i},${j},'w',-1)">−</button><b>${ex.kind==='B'&&!s.w?'BW':s.w}</b><button onclick="adj(${i},${j},'w',1)">+</button></div><div class="rp"><button onclick="adj(${i},${j},'r',-1)">−</button><b>${s.r}</b><button onclick="adj(${i},${j},'r',1)">+</button></div><button class="tap ${s.done?'y':''}" onclick="tick(${i},${j})">✓</button></div>`);
+    ss.sets.forEach((s,j)=> h+=`<div class="setr"><span class="sn">${s.label.replace('Set ','S').replace('Top ','T')}</span><div class="stp"><button onclick="adj(${i},${j},'w',-1)">−</button><b>${ex.kind==='B'&&!s.w?'BW':s.w}</b><button onclick="adj(${i},${j},'w',1)">+</button></div><div class="rp"><button onclick="adj(${i},${j},'r',-1)">−</button><b>${s.r}</b><button onclick="adj(${i},${j},'r',1)">+</button></div><button class="tap ${s.done?'y':''}" onclick="tick(${i},${j})">✓</button></div>`);
   }
+  if(ex.kind!=='H') h += `<div class="setctl"><button onclick="addSet(${i})">＋ Add set</button><button onclick="rmSet(${i})" ${ss.sets.filter(x=>x.label!=='WU').length<=1?'disabled':''}>− Remove set</button></div>`;
   if(S.rest && S.rest.i===i) h += `<div class="timer"><span>Rest</span><b id="restT">${fmtSec(S.rest.left)}</b></div>`;
   return h+'</div>';
 }
@@ -268,6 +270,9 @@ const fmtRest = s => s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')
 const fmtSec = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 
 
+function addSet(i){ const ss=S.sess[key(curEx(i))]; const work=ss.sets.filter(x=>x.label!=='WU'); const last=work[work.length-1]||{w:0,r:8};
+  const n=work.length+1; ss.sets.push({label: curEx(i).style==='Ramp'?'Top '+n:'Set '+n, w:last.w, r:last.r, done:false}); saveSess(); render(); }
+function rmSet(i){ const ss=S.sess[key(curEx(i))]; const k=ss.sets.map((x,j)=>x.label!=='WU'&&!x.done?j:-1).filter(j=>j>=0).pop(); if(k==null||ss.sets.filter(x=>x.label!=='WU').length<=1) return; ss.sets.splice(k,1); saveSess(); render(); }
 function curEx(i){ return planFor(S.day)[i]; }
 function adj(i,j,f,d){ const ex=curEx(i), ss=S.sess[key(ex)], s=ss.sets[j];
   if(f==='w'){ const st = ex.type==='DB'||ex.type==='KB' ? 5 : ex.type==='Stack' ? 5 : 5; s.w = Math.max(0,(s.w||0)+d*st); for(let k=j+1;k<ss.sets.length;k++) if(!ss.sets[k].done && ex.style!=='Ramp') ss.sets[k].w = s.w; }
@@ -294,10 +299,12 @@ function finishLift(i){ const ex=curEx(i), ss=S.sess[key(ex)], t=target(ex);
   const ramp = ex.style==='Ramp' ? 'Ramp: '+work.map(s=>`${s.w}x${s.r}`).join(', ')+'. ' : '';
   const best = bestOf(ex.name); const isPR = best && (w>best.w || (w===best.w && Math.max(...work.map(s=>s.r))>best.r));
   const reps = ex.style==='Ramp' ? [work[work.length-1].r] : work.map(s=>s.r);
-  const row = { split: ex.split, exercise: ex.name, type: ex.type, weight: (ex.kind==='B'&&!w)?'':w, wu, s1:reps[0], s2:reps[1]??'', s3:reps[2]??'', verdict:v.v, next:v.next, notes: ramp + (isPR?'PR. ':'') + 'Logged from app' };
+  const mixed = ex.style!=='Ramp' && new Set(work.map(s=>s.w)).size>1;
+  const extra = (mixed ? 'Sets: '+work.map(s=>`${s.w||'BW'}x${s.r}`).join(', ')+'. ' : '') + (!mixed && reps.length>3 ? 'Extra sets: '+reps.slice(3).join('/')+'. ' : '');
+  const row = { split: ex.split, exercise: ex.name, type: ex.type, weight: (ex.kind==='B'&&!w)?'':w, wu, s1:reps[0], s2:reps[1]??'', s3:reps[2]??'', verdict:v.v, next:v.next, notes: ramp + extra + (isPR?'PR. ':'') + 'Logged from app' };
   queue('logLift',[row]); S.data.lifts.push([S.data.today,S.data.today.slice(0,3),ex.split,ex.name,ex.type,String(row.weight),wu,String(row.s1),String(row.s2),String(row.s3),v.v,String(v.next),row.notes]);
   ss.done=true; ss.summary = `${row.weight||'BW'} × ${reps.join('/')} · ${v.v}${v.next!==''&&v.v==='UP'?' → '+v.next:''}`; ss.v=v.v; ss.pr=isPR; saveSess();
-  if(isPR) flash('NEW PR &#x1F3C6;'); S.rest=null; render(); }
+  if(isPR){ confetti(); flash('NEW PR &#x1F3C6;'); } S.rest=null; render(); }
 function finishHang(i){ const ex=curEx(i), ss=S.sess[key(ex)], v=verdict(ex, ss.hang.map(r=>({label:'H',r,w:0})));
   queue('logLift',[{split:ex.split,exercise:ex.name,type:'BW',weight:'',s1:ss.hang[0],s2:ss.hang[1]??'',verdict:v.v,next:'',notes:'Seconds. Logged from app'}]);
   S.data.lifts.push([S.data.today,S.data.today.slice(0,3),ex.split,ex.name,'BW','','',String(ss.hang[0]),String(ss.hang[1]??''),'',v.v,'','']);
@@ -306,7 +313,7 @@ function logRun(i){ const ex=curEx(i), t=$('c_t').value.trim(), [m,s]=t.split(':
   const c={type: /PR/.test(ex.name)?'0.5 mi Timed':/Tempo/.test(ex.name)?'Tempo':/Sprint/.test(ex.name)?'Sprints':/Interval/.test(ex.name)?'Intervals':'Walk + Run', miles:$('c_mi').value, min:m||'', sec:s||'', speeds:$('c_sp').value, notes:'Logged from app'};
   queue('logCardio',[c]); const ss=S.sess[key(ex)]; ss.done=true; ss.summary=`${c.miles?c.miles+' mi · ':''}${t||'done'}${c.speeds?' · '+c.speeds:''}`;
   const pr=S.data.cardio.filter(r=>/0\.5 mi Timed/.test(r[2])).map(r=>toSec(r[4])).sort((a,b)=>a-b)[0];
-  if(c.type==='0.5 mi Timed' && t && pr && toSec(t)<pr){ flash('NEW PR &#x1F3C6;'); ss.pr=true; }
+  if(c.type==='0.5 mi Timed' && t && pr && toSec(t)<pr){ confetti(); flash('NEW PR &#x1F3C6;'); ss.pr=true; }
   S.data.cardio.push([S.data.today,'',c.type,c.miles,t,'',c.speeds,'']); saveSess(); render(); }
 
 
@@ -323,6 +330,13 @@ function toast(msg, onUndo, onCommit){ commitPending(); S.pending={onUndo,onComm
   clearTimeout(toastT); toastT=setTimeout(commitPending,5000); }
 function commitPending(){ clearTimeout(toastT); $('toast').style.display='none'; const p=S.pending; S.pending=null; if(p&&p.onCommit) p.onCommit(); }
 function undo(){ clearTimeout(toastT); $('toast').style.display='none'; const p=S.pending; S.pending=null; if(p&&p.onUndo) p.onUndo(); S.rest=null; }
+function confetti(){ const c=document.createElement('canvas'); c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:11'; document.body.appendChild(c);
+  const dpr=window.devicePixelRatio||1, W=c.width=innerWidth*dpr, H=c.height=innerHeight*dpr, x=c.getContext('2d'); const cols=['#8fd3ff','#5aa9ff','#ffffff','#ffd166','#7cffb2','#ff8fab'];
+  const P=Array.from({length:160},(_,k)=>({x:W/2+(Math.random()-.5)*W*.2, y:H*.62, vx:(Math.random()-.5)*16*dpr, vy:-(Math.random()*18+10)*dpr, s:(Math.random()*6+5)*dpr, r:Math.random()*6, vr:(Math.random()-.5)*.3, c:cols[k%cols.length], sh:k%3}));
+  const t0=performance.now(); try{ navigator.vibrate&&navigator.vibrate([60,40,120]); }catch(e){}
+  (function f(t){ const el=(t-t0)/1000; x.clearRect(0,0,W,H); P.forEach(p=>{ p.vy+=0.45*dpr; p.vx*=0.99; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; x.save(); x.globalAlpha=Math.max(0,1-el/3.2); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.c;
+      if(p.sh===0) x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); else if(p.sh===1){ x.beginPath(); x.arc(0,0,p.s/2.6,0,7); x.fill(); } else { x.beginPath(); x.moveTo(0,-p.s/2); x.lineTo(p.s/2,p.s/2); x.lineTo(-p.s/2,p.s/2); x.fill(); } x.restore(); });
+    if(el<3.3) requestAnimationFrame(f); else c.remove(); })(t0); }
 function flash(t){ const f=$('flash'); f.innerHTML=`<div>${t}</div>`; f.style.display='grid'; setTimeout(()=>f.style.display='none',1700); }
 
 
