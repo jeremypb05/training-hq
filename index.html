@@ -98,7 +98,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v13</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v14</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -125,7 +125,7 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v13</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v14</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   if(fn!=='getData') return once(); // writes never auto-retry (prevents duplicate rows)
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
@@ -575,5 +575,10 @@ function vLift(n){ const m=metricOf(n), P=m.pts, u=m.unit, lv=S.lv||'8';
   <div class="kpis"><div class="kp"><div class="k">START</div><div class="v">${esc(fmt(f))}</div></div><div class="kp"><div class="k">NOW</div><div class="v">${esc(fmt(L))}</div></div><div class="kp"><div class="k">GAIN</div><div class="v g">${L.v-f.v>=0?'+':''}${L.v-f.v} ${u}</div></div></div>
   <div class="card" style="padding:2px 15px">${P.slice().reverse().map(p=>`<div class="row2"><span>${esc(p.r[0]||p.r[1])}</span><span>${esc(m.weighted?(p.w+' × '):'')}${esc(repsOf(p.r).join('/'))}${u==='s'?' s':''} <span class="${p.r[10]==='UP'?'up':'hold'}" style="font-size:11px">${esc(p.r[10])}</span></span></div>`).join('')}</div>`; }
 window.addEventListener('online', flush);
+/* auto-update: if a newer version is live, reload once (beats iPhone cache) */
+const APPV=14;
+function checkUpdate(){ try{ fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=/const APPV=(\d+)/.exec(t); if(m && +m[1]>APPV && sessionStorage.getItem('hq_upd')!==m[1]){ sessionStorage.setItem('hq_upd',m[1]); location.reload(); } }).catch(()=>{}); }catch(e){} }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate,3000);
 load();
 </script></body></html>
