@@ -98,7 +98,7 @@ h1{font-size:28px;font-weight:800;margin:3px 0 0;letter-spacing:-.02em}
 .sync{font-size:11px;color:var(--mut);text-align:center;margin-top:12px}
 svg text{font-family:Inter,sans-serif}
 </style></head>
-<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v12</span></div></div>
+<body><div id="app"><div class="load" id="ld" style="text-align:center">Loading Training HQ… <span style="opacity:.5">v13</span></div></div>
 <nav class="nav" id="nav"></nav>
 <div class="toast" id="toast"><span id="toastTxt"></span><button onclick="undo()">UNDO</button></div>
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="pane" id="pane"></div></div>
@@ -125,7 +125,7 @@ function apiKey(){ try{ return localStorage.getItem('hq_key')||''; }catch(e){ re
 function call(fn, ...args){
   if(hasGas) return new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
   const url = API_URL+'?api='+fn+'&key='+encodeURIComponent(apiKey())+'&args='+encodeURIComponent(JSON.stringify(args))+'&t='+Date.now();
-  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v12</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
+  let tries=0; const once = () => { tries++; const L=document.getElementById('ld'); if(L) L.innerHTML='Connecting to your sheet… try '+tries+' <span style="opacity:.5">v13</span>'; const c = new AbortController(); const tm = setTimeout(()=>c.abort(), 20000);
     return fetch(url,{signal:c.signal, redirect:'follow', cache:'no-store'}).then(r=>r.text()).then(t=>{ clearTimeout(tm); const j=JSON.parse(t); if(j.error) throw j.error; return j.result; }); };
   if(fn!=='getData') return once(); // writes never auto-retry (prevents duplicate rows)
   return once().catch(e=> e==='bad key' ? Promise.reject(e) : once()).catch(e=> e==='bad key' ? Promise.reject(e) : once()); }
@@ -168,10 +168,12 @@ function target(ex){
   const lastW = L ? num(L[5]) : null, lastR = L ? repsOf(L) : [];
   let w = L ? (num(L[11]) ?? lastW) : null;
   if(ex.kind==='B') w = w || 0;
+  if(ex.kind==='A' && L && w==null) w = 0; // bodyweight abs: keep BW, chase reps
   const lastTxt = !L ? 'New' : ex.kind==='H' ? lastR.join(' / ')+' s' : `${lastW==null?'BW':lastW} × ${lastR.join('/')}`;
   let reps = ex.max;
   if(ex.kind==='H'){ reps = (lastR[0]||30)+5; }
   if(ex.kind==='P'){ reps = Math.min(25,(Math.max(...lastR,ex.min-2))+2); }
+  if(ex.kind==='A' && !w && lastR.length) reps = Math.max(ex.max, Math.max(...lastR)+1);
   if(ex.kind==='B' && lastR.length) reps = Math.max(ex.min, Math.min(ex.max, Math.max(...lastR)+1));
   return { w, reps, lastTxt, lastW, lastR, best: bestOf(ex.name) };
 }
@@ -184,6 +186,7 @@ function verdict(ex, sets){
   if(ex.kind==='P'){ up = reps.every(r=>r>=ex.max); return {v:up?'UP':'HOLD', next:w||''}; }
   if(ex.kind==='B'){ up = reps.every(r=>r>=8); next = up ? (w||0)+10 : (w||''); return {v:up?'UP':'HOLD', next: next===0?'':next}; }
   up = ex.style==='Ramp' ? top.r>=ex.max : reps.every(r=>r>=ex.max);
+  if(ex.kind==='A' && !w) return { v: up?'UP':'HOLD', next:'' };
   if(up) next = ex.kind==='L' ? Math.max(w+10, Math.floor(w*1.1/10)*10) : w + ex.step;
   return { v: up?'UP':'HOLD', next };
 }
@@ -254,9 +257,13 @@ function vToday(){
 function card(ex,t,ss,i,act){
   const cls = ss.done?'dn':act?'act':'';
   if(ss.done) return `<div class="ex dn"><div class="eh"><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(ss.summary||'Done')}</div></div><div class="ok">✓</div></div></div>`;
-  if(ex.kind==='R') return `<div class="ex ${cls}"><div class="eh" ${act?'':`onclick="openEx(${i})"`}><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(runHint(ex.name))}</div></div></div>
-    ${act?`<div class="grid3" style="margin-top:12px"><input class="in" id="c_mi" inputmode="decimal" placeholder="Miles"><input class="in" id="c_t" inputmode="numeric" placeholder="m:ss"><input class="in" id="c_sp" placeholder="Speed"></div>
-    <button class="btn" style="margin-top:8px" onclick="logRun(${i})">Log run</button>`:''}</div>`;
+  if(ex.kind==='R'){ const g=cardioGoal(ex);
+    const inp = g.fields.map(f=>`<label class="meta" style="display:block">${esc(f.lb)}<input class="in" id="${f.id}" ${f.num?'inputmode="decimal"':''} placeholder="${esc(f.ph||'')}" value="${esc(f.val||'')}"></label>`).join('');
+    return `<div class="ex ${cls}" id="ex${i}"><div class="eh" ${act?'':`onclick="openEx(${i})" style="cursor:pointer"`}><div><div class="nm">${esc(ex.name)}</div><div class="meta">${esc(g.sub)}</div></div></div>
+    <div class="lg"><div class="lgl"><div class="k">LAST TIME${g.lastDate?' · '+esc(g.lastDate):''}</div><div class="v">${esc(g.lastTxt)}</div></div><div class="lgg"><div class="k">TODAY'S GOAL</div><div class="v">${esc(g.goalTxt)}</div></div></div>
+    <div class="tip push">&#x1F3AF; ${esc(g.detail)}</div>
+    ${act?`<div class="grid${g.fields.length}" style="margin-top:8px;display:grid;grid-template-columns:repeat(${g.fields.length},1fr);gap:6px">${inp}</div>
+    <button class="btn" style="margin-top:8px" onclick="logRun(${i})">Log run</button>`:`<button class="startbtn" onclick="openEx(${i})">Do this now</button>`}</div>`; }
   const wTxt = ex.kind==='H' ? `${t.reps} s` : t.w==null ? 'Set baseline' : `${t.w||'BW'} × ${t.reps}`;
   const goal = ex.kind==='H' ? (t.best?Math.max(...liftHist(ex.name).map(r=>Math.max(0,...repsOf(r))))+' s':'—') : ex.kind==='P' ? '25 reps' : t.best ? `${t.best.w||'BW'} × ${t.best.r}` : '—';
   const L=lastOf(ex.name), ramp=L&&/Ramp: ([^.]+)/.exec(L[12]||''); const lastFull = !L ? 'First time: set your baseline' : ramp ? ramp[1].replace(/x/g,'×') : t.lastTxt;
@@ -268,7 +275,7 @@ function card(ex,t,ss,i,act){
     ss.hang.forEach((s,j)=> h+=`<div class="setr"><span class="sn">Hang ${j+1}</span><div class="stp"><button onclick="hang(${i},${j},-5)">−</button><b>${s} s</b><button onclick="hang(${i},${j},5)">+</button></div><button class="tap ${ss.hdone&&ss.hdone[j]?'y':''}" onclick="tickHang(${i},${j})">✓</button></div>`);
   } else {
     const pl = plates(ss.sets[ss.sets.length-1].w, ex.type); if(pl) h += `<div class="plates">Working: <b>${pl}</b> per side</div>`;
-    ss.sets.forEach((s,j)=> h+=`<div class="setr"><span class="sn">${s.label.replace('Set ','S').replace('Top ','T')}</span><div class="stp"><button onclick="adj(${i},${j},'w',-1)">−</button><b>${ex.kind==='B'&&!s.w?'BW':s.w}</b><button onclick="adj(${i},${j},'w',1)">+</button></div><div class="rp"><button onclick="adj(${i},${j},'r',-1)">−</button><b>${s.r}</b><button onclick="adj(${i},${j},'r',1)">+</button></div><button class="tap ${s.done?'y':''}" onclick="tick(${i},${j})">✓</button></div>`);
+    ss.sets.forEach((s,j)=> h+=`<div class="setr"><span class="sn">${s.label.replace('Set ','S').replace('Top ','T')}</span><div class="stp"><button onclick="adj(${i},${j},'w',-1)">−</button><b>${(ex.kind==='B'||ex.kind==='A')&&!s.w?'BW':s.w}</b><button onclick="adj(${i},${j},'w',1)">+</button></div><div class="rp"><button onclick="adj(${i},${j},'r',-1)">−</button><b>${s.r}</b><button onclick="adj(${i},${j},'r',1)">+</button></div><button class="tap ${s.done?'y':''}" onclick="tick(${i},${j})">✓</button></div>`);
   }
   if(ex.kind!=='H') h += `<div class="setctl"><button onclick="addSet(${i})">＋ Add set</button><button onclick="rmSet(${i})" ${ss.sets.filter(x=>x.label!=='WU').length<=1?'disabled':''}>− Remove set</button></div>`;
   if(S.rest && S.rest.i===i) h += `<div class="timer"><span>Rest</span><b id="restT">${fmtSec(S.rest.left)}</b></div>`;
@@ -277,6 +284,42 @@ function card(ex,t,ss,i,act){
 function runHint(n){ const c=S.data.cardio; const pr=c.filter(r=>/0\.5 mi Timed/.test(r[2])).map(r=>r[4]).sort()[0];
   if(/PR/.test(n)) return pr?`Best ${pr} · goal ${secTo(toSec(pr)-3)}`:'0.5 mi from a full stop'; if(/Easy/.test(n)) return 'Walk less, jog more than last time'; if(/Sprint/.test(n)) return '7.6 mph · 40 s on / 2:00 walk'; if(/Interval/.test(n)) return '1:00 run / 1:00 walk'; return 'Steady pace'; }
 const toSec = s => { const p=String(s).split(':'); return (+p[0])*60+(+p[1]||0); };
+/* cardio goals: every run gets a speed + target from the last log */
+const fix1 = x => (Math.round(x*10)/10).toFixed(1);
+const up02 = x => Math.ceil(x*5-1e-6)/5, near02 = x => Math.round(x*5)/5;
+function cHist(type){ return S.data.cardio.filter(r=>r[2]===type); }
+function halfSteady(){ const rows=cHist('0.5 mi Timed').filter(r=>toSec(r[4])).sort((a,b)=>toSec(a[4])-toSec(b[4])); const b=rows[0]; if(!b) return null;
+  const sp=Math.max(0,...(String(b[6]).match(/\d+\.\d/g)||[]).map(Number)); return sp || 1800/toSec(b[4]); }
+function cardioGoal(ex){ const n=ex.name, ts=x=>secTo(Math.round(x));
+  if(/Interval/.test(n)){ const rows=cHist('Intervals'), L=rows[rows.length-1], m=L&&/(\d+(?:\.\d)?)\s*x\s*(\d+)/.exec(L[6]||'');
+    const hs=halfSteady(), floor=Math.min(7.6, hs?up02(hs+0.2):7.0); let sp, rd;
+    if(!m){ sp=floor; rd=6; } else { sp=+m[1]; rd=+m[2]; if(rd<8) rd++; else if(sp<7.6){ sp+=0.2; rd=6; } if(sp<floor){ sp=floor; rd=6; } sp=Math.min(7.6,sp); }
+    return { kind:'int', type:'Intervals', sub:'1:00 run / 1:00 walk', lastDate:L?L[0]:'', lastTxt:m?`${fix1(+m[1])} × ${m[2]} rounds`:'New',
+      goalTxt:`${fix1(sp)} × ${rd} rounds`, detail:`Warm-up 3:00 walk at 3.6. Run 1:00 at ${fix1(sp)}, walk 1:00 at 3.6, ${rd} rounds. Cooldown 2:00 at 3.0. Faster than your PR pace.`,
+      fields:[{id:'c_sp',lb:'Speed',val:fix1(sp),num:1},{id:'c_rd',lb:'Rounds',val:String(rd),num:1}] }; }
+  if(/Easy/.test(n)){ const rows=cHist('Walk + Run').filter(r=>toSec(r[4])), L=rows[rows.length-1]; let walk=300, jog=5.6, ws=3.6;
+    if(L){ const m=/(\d+\.\d)\s*\((\d+:\d\d)\)\s*→\s*(\d+\.\d)/.exec(L[6]||''); if(m){ ws=+m[1]; walk=toSec(m[2]); jog=+m[3]; } else { walk=0; jog=num(L[6])||5.6; } }
+    let gw=L?Math.max(0,walk-60):walk, gj=jog;
+    if(jog<5.6) gj=Math.min(5.6,jog+0.2); else if(gw===0) gj = walk>0 ? Math.max(jog,6.0) : Math.min(7.6,jog+0.2);
+    const wd=gw/3600*ws, goal=gw+Math.max(0,1-wd)/gj*3600;
+    return { kind:'easy', type:'Walk + Run', miles:'1.0', needTime:1, sub:'1.0 mi easy · walk less each time', lastDate:L?L[0]:'', lastTxt:L?`${L[4]} · walk ${secTo(walk)}`:'New',
+      goalTxt:`${ts(goal)} or faster`, detail: gw>0 ? `Walk ${fix1(ws)} for ${secTo(gw)}, then jog ${fix1(gj)} to 1.0 mi.` : `Jog ${fix1(gj)} the full mile. No walking.`,
+      fields:[{id:'c_w',lb:'Walk (m:ss)',val:gw?secTo(gw):'0:00'},{id:'c_j',lb:'Jog speed',val:fix1(gj),num:1},{id:'c_t',lb:'Total time',ph:ts(goal)}] }; }
+  const pm=/(\d+(?:\.\d)?) mi PR/.exec(n);
+  if(pm){ const d=+pm[1], type=d.toFixed(1)+' mi Timed', rows=cHist(type).filter(r=>toSec(r[4])), cap=Math.ceil(d/7.6*3600)+3;
+    const base={kind:'pr', type, miles:d.toFixed(1), needTime:1, sub:`${d.toFixed(1)} mi from a full stop`};
+    if(!rows.length){ const hs=halfSteady()||6.4, sp=d>=1?near02(hs*0.92):hs, fin=Math.min(7.6,sp+0.4);
+      const t = d>=1 ? (0.75/sp+0.25/fin)*3600+5 : d/sp*3600+5, g=Math.ceil(t/5)*5;
+      return {...base, lastDate:'', lastTxt:'New', goalTxt:`Under ${secTo(g)}`, detail: d>=1?`Baseline: ${fix1(sp)} to 0.75 mi, then ${fix1(fin)} to finish. If ${fix1(sp)} feels easy at halfway, go up early.`:`Baseline: hold ${fix1(sp)}.`,
+        fields:[{id:'c_t',lb:'Time (m:ss)',ph:secTo(g)},{id:'c_sp',lb:'Speeds',val:d>=1?`${fix1(sp)} → ${fix1(fin)}`:`${fix1(sp)} steady`}]}; }
+    let best=Infinity, streak=0, phase=0; rows.forEach(r=>{ const s=toSec(r[4]); if(s<best){ best=s; streak=0; } else if(++streak>=2){ phase++; streak=0; } });
+    const step = d>=1 ? [10,5,3][Math.min(phase,2)] : 3, goal=Math.max(cap, best-step), sp=Math.min(7.6, up02(d*3600/(goal-4)));
+    const L=rows[rows.length-1];
+    return {...base, lastDate:L[0], lastTxt:`${L[4]} · best ${secTo(best)}`, goalTxt:secTo(goal), detail:`Best minus ${step} s. Hold ${fix1(sp)} or faster from a full stop.`,
+      fields:[{id:'c_t',lb:'Time (m:ss)',ph:secTo(goal)},{id:'c_sp',lb:'Speeds',val:`${fix1(sp)} steady`}]}; }
+  const type=/Tempo/.test(n)?'Tempo':/Sprint/.test(n)?'Sprints':'Walk + Run', rows=cHist(type), L=rows[rows.length-1];
+  return { kind:'other', type, sub:runHint(n), lastDate:L?L[0]:'', lastTxt:L?(L[6]||L[4]||'Done'):'New', goalTxt:'Beat last time', detail:runHint(n),
+    fields:[{id:'c_mi',lb:'Miles',num:1},{id:'c_t',lb:'m:ss'},{id:'c_sp',lb:'Speed'}] }; }
 const secTo = s => `${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
 const fmtRest = s => s>=60 ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : s+' s';
 const fmtSec = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
@@ -318,11 +361,15 @@ function finishHang(i){ const ex=curEx(i), ss=S.sess[key(ex)], v=verdict(ex, ss.
   queue('logLift',[{split:ex.split,exercise:ex.name,type:'BW',weight:'',s1:ss.hang[0],s2:ss.hang[1]??'',verdict:v.v,next:'',notes:'Seconds. Logged from app'}]);
   S.data.lifts.push([S.data.today,S.data.today.slice(0,3),ex.split,ex.name,'BW','','',String(ss.hang[0]),String(ss.hang[1]??''),'',v.v,'','']);
   ss.done=true; ss.summary=`${ss.hang.join(' / ')} s · ${v.v}`; ss.v=v.v; saveSess(); S.rest=null; render(); }
-function logRun(i){ const ex=curEx(i), t=$('c_t').value.trim(), [m,s]=t.split(':');
-  const c={type: /PR/.test(ex.name)?'0.5 mi Timed':/Tempo/.test(ex.name)?'Tempo':/Sprint/.test(ex.name)?'Sprints':/Interval/.test(ex.name)?'Intervals':'Walk + Run', miles:$('c_mi').value, min:m||'', sec:s||'', speeds:$('c_sp').value, notes:'Logged from app'};
+function logRun(i){ const ex=curEx(i), g=cardioGoal(ex), v=id=>($(id)?$(id).value.trim():'');
+  const t=v('c_t'); if(g.needTime && !/^\d+:\d\d$/.test(t)){ flash('Enter your time as m:ss'); return; }
+  const [m,s]=t.split(':'); let speeds=v('c_sp'), miles=v('c_mi')||g.miles||'';
+  if(g.kind==='int'){ const sp=num(v('c_sp')), rd=num(v('c_rd')); if(!sp||!rd){ flash('Enter speed and rounds'); return; } speeds=`${fix1(sp)} x ${rd} (1:00 / 1:00)`; }
+  if(g.kind==='easy'){ const w=v('c_w'), j=num(v('c_j')); if(!j){ flash('Enter jog speed'); return; } speeds = (w && toSec(w)>0) ? `3.6 (${w}) → ${fix1(j)}` : `${fix1(j)} steady`; }
+  const c={type:g.type, miles, min:m||'', sec:s||'', speeds, notes:'Logged from app'};
   queue('logCardio',[c]); const ss=S.sess[key(ex)]; ss.done=true; ss.summary=`${c.miles?c.miles+' mi · ':''}${t||'done'}${c.speeds?' · '+c.speeds:''}`;
-  const pr=S.data.cardio.filter(r=>/0\.5 mi Timed/.test(r[2])).map(r=>toSec(r[4])).sort((a,b)=>a-b)[0];
-  if(c.type==='0.5 mi Timed' && t && pr && toSec(t)<pr){ confetti(); flash('NEW PR &#x1F3C6;'); ss.pr=true; }
+  const pr=S.data.cardio.filter(r=>r[2]===c.type && toSec(r[4])).map(r=>toSec(r[4])).sort((a,b)=>a-b)[0];
+  if(/Timed$/.test(c.type) && t && (!pr || toSec(t)<pr)){ if(pr){ confetti(); flash('NEW PR &#x1F3C6;'); ss.pr=true; } else flash('Baseline set &#x2705;'); }
   S.data.cardio.push([S.data.today,'',c.type,c.miles,t,'',c.speeds,'']); saveSess(); render(); }
 
 /* rest timer */
