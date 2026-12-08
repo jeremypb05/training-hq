@@ -577,7 +577,7 @@ function vLift(n){ const m=metricOf(n), P=m.pts, u=m.unit, lv=S.lv||'8';
 window.addEventListener('online', flush);
 /* auto-update: if a newer version is live, reload once (beats iPhone cache) */
 const APPV=14;
-function checkUpdate(){ try{ fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=/const APPV=(\d+)/.exec(t); if(m && +m[1]>APPV && sessionStorage.getItem('hq_upd')!==m[1]){ sessionStorage.setItem('hq_upd',m[1]); location.reload(); } }).catch(()=>{}); }catch(e){} }
+function checkUpdate(){ try{ fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{ const m=/const APPV=(\d+)/.exec(t); if(m && +m[1]>APPV && sessionStorage.getItem('hq_upd')!==m[1]){ sessionStorage.setItem('hq_upd',m[1]); location.replace(location.pathname+'?k='+encodeURIComponent(apiKey())+'&v='+m[1]); } }).catch(()=>{}); }catch(e){} }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) checkUpdate(); });
 setTimeout(checkUpdate,3000);
 load();
